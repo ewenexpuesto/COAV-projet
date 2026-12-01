@@ -1,0 +1,77 @@
+1)
+
+Pour exécuter le code, il faut faire
+
+./setenv.sh
+make libplugin_TP2_1.so
+
+Le setenv a été modifié par rapport à celui du prof en modifiants les paths principalement (voir les commentaires dans le makefile)
+Le makefile a aussi été modifié pour que cela marche sur la machine locale (voir old_Makefile pour original)
+
+
+
+2)
+
+plugin_init : appelé une fois lors du chargement du plugin ;
+gate : appelé pour chaque fonction concernée ;
+execute : appelé pour chaque fonction dont gate retourne true.
+
+
+
+3)
+
+On ajoute dans le code pécédent (avec l'entête #include <function.h>) : 
+
+bool gate(function *fun)
+{
+    printf("plugin: gate() - fonction courante : %s\n",
+           fndecl_name(cfun->decl));
+    return true;
+}
+
+unsigned int execute(function *fun)
+{
+    printf("plugin: execute() - fonction courante : %s\n",
+           fndecl_name(cfun->decl));
+    return 0;
+}
+
+
+
+4)
+
+Il y a aussi : 
+
+printf("Fonction : %s\n", function_name(cfun));
+
+Et : 
+
+printf("Fonction : %s\n", current_function_name());
+
+
+
+5)
+
+Il faut ajouter : 
+
+basic_block bb;
+
+FOR_ALL_BB_FN(bb,fun)
+{
+printf(" --- %s --- |||++||| BLOCK INDEX %d \n", fname1, bb->index);
+}
+
+
+
+
+6)
+
+En fait on n'utilise peu le FOR_ALL_BB, mais plutôt FOR_EACH_BB pour notamment avoir la source et le puits.
+
+
+7 & 9)
+Pour créer le pdf, dot -Tpdf mpi_call_test.c_7_0_ini.dot > mpi_call_test.c_7_0_ini.pdf
+
+
+
+Voir le code de TP3 pour la correction de TP2

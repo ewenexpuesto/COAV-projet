@@ -1,0 +1,42 @@
+Question 1
+
+Strictement : ne pas compter le nœud lui-même.
+
+0 : personne ne le domine
+1 : 2, 10, 12 le dominent
+2 : personne le domine
+3 : 2, 10 le dominent
+4 : 3, 10, 2
+5 : 13, 4, 3, 10, 2
+6 : 13, 4, 3, 10, 2
+7 : 6, 13, 4, 3, 10, 2
+8 : 3, 10, 2
+9 : 13, 4, 3, 10, 2
+10 : 2
+11 : 10, 2
+12 : 10, 2
+
+On peut dire que 4 domine 13, 6, 5, 7, 9.
+
+Question 2
+
+0 : 2, 10 et 12 le post-dominent
+1 : 2, 10 et 12 le post-dominent
+2 : 10 et 12 le post-dominent
+3 : 12 le post-domine
+4 : 12
+5 : 9, 10, 11 et 12 le post-dominent
+6 : 12
+7 : 12
+8 : 12
+9 : 10 et 12
+10 : 12
+11 : 12
+12 : personne
+
+Aucun nœud n'a besoin de partir de 6 pour aller à la sortie donc 6 ne post-domine personne.
+Pour aller de 3 à la sortie, il faut forcément passer par 12 donc 12 post-domine 3.
+
+Question 3
+
+Ensemble des nœuds que je ne post-domine pas mais presque : les successeurs je les post-domine.
