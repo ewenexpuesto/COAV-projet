@@ -297,29 +297,29 @@ void td2_through_the_cfg(function * fun)
 /****************************************************************************************************/
 
 
-void td3_q1_print_called_functions_if_mpi(function * fun)
-{
-        basic_block bb;
-        gimple_stmt_iterator gsi;
+// void td3_q1_print_called_functions_if_mpi(function * fun)
+// {
+//         basic_block bb;
+//         gimple_stmt_iterator gsi;
 
-        /* Iterate on gimple statements in the current basic block */
-        for (gsi = gsi_start_bb (bb); !gsi_end_p (gsi); gsi_next (&gsi))
-        {
-                /* Get the current statement */
-                gimple *stmt = gsi_stmt (gsi);
-                enum mpi_collective_code returned_code;
+//         /* Iterate on gimple statements in the current basic block */
+//         for (gsi = gsi_start_bb (bb); !gsi_end_p (gsi); gsi_next (&gsi))
+//         {
+//                 /* Get the current statement */
+//                 gimple *stmt = gsi_stmt (gsi);
+//                 enum mpi_collective_code returned_code;
 
-                returned_code = check_mpi_call(stmt);
+//                 returned_code = check_mpi_call(stmt);
 
-                if (returned_code != LAST_AND_UNUSED_MPI_COLLECTIVE_CODE)
-                {
+//                 if (returned_code != LAST_AND_UNUSED_MPI_COLLECTIVE_CODE)
+//                 {
 
-                        printf("          |||++|||  BB %d [MPI CALL] fround call to %s \n", bb->index, mpi_collective_name[returned_code]);
+//                         printf("          |||++|||  BB %d [MPI CALL] fround call to %s \n", bb->index, mpi_collective_name[returned_code]);
 
 
-                }
-        }
-}
+//                 }
+//         }
+// }
 
 
 /****************************************************************************************************/
