@@ -1000,6 +1000,7 @@ class my_pass : public gimple_opt_pass
 			// create a bitmap for each basic block to store the dominance frontier
 			// voir dans la fonction df_md_local_compute
 			basic_block bb;
+			calculate_dominance_info (CDI_POST_DOMINATORS);
 			bitmap_head *frontiers;
 			frontiers = XNEWVEC (bitmap_head, last_basic_block_for_fn (fun));
 			// initialize the bitmaps
