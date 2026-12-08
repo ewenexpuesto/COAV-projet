@@ -806,13 +806,14 @@ void td5_1_print_postdominance_frontiers(function *fun, bitmap_head *frontiers)
 /* TD5 - QUESTION 2 */
 /*************************/
 
-static void td5_2_print_successors(function *fun, bitmap_head *successors)
+static void td5_2_print_successors(function *fun, bitmap_head *successors,
+				   const char *title)
 {
 	basic_block bb;
 	bitmap_iterator bi;
 	unsigned int succ_index;
 
-	printf("Successeurs apres suppression des arcs de retour:\n");
+	printf("%s\n", title);
 	FOR_ALL_BB_FN (bb, fun)
 	{
 		bool first = true;
@@ -879,13 +880,17 @@ static void td5_2_dfs(unsigned int bb_index, bitmap_head *successors,
 				bitmap_set_bit (&successors[bb->index], succ->index);
 			}
 		}
+
+		td5_2_print_successors(fun, successors,
+				       "Successeurs avant suppression des arcs de retour:");
 		
 		// parcours en profondeur pour enlever les arcs qui forment une boucle
 		FOR_ALL_BB_FN (bb, fun)
 			if (state[bb->index] == DFS_UNVISITED)
 				td5_2_dfs (bb->index, successors, state);
 
-		td5_2_print_successors(fun, successors);
+		td5_2_print_successors(fun, successors,
+				       "Successeurs apres suppression des arcs de retour:");
 
 		FOR_ALL_BB_FN (bb, fun)
 		{
