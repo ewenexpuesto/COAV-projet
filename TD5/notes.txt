@@ -1,0 +1,7 @@
+Question 1 : 
+utiliser cfganal.cc des sources et l'inverser si on veut post-dominance.
+utiliser compute_dominance_frontiers
+
+Question 2 : 
+on enlève les arcs qui bouclent sur elles-mêmes
+CFG' est le même CFG mais sans les boucles qui bouclent sur elles-mêmes

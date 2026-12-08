@@ -723,8 +723,8 @@ void td4_dom_and_postdom(function * fun)
 	/******************************/
 	/**** TD4 - QUESTION 5 & 6 ****/
 	/******************************/
-//	calculate_dominance_info (CDI_DOMINATORS);	
-//	td4_q5_q6_print_dominators(fun);
+	calculate_dominance_info (CDI_DOMINATORS);	
+	td4_q5_q6_print_dominators(fun);
 	/******************************/
 	/** TD4 - FIN QUESTION 5 & 6 **/
 	/******************************/
@@ -739,21 +739,173 @@ void td4_dom_and_postdom(function * fun)
 	/**   TD4 - FIN QUESTION 7   **/
 	/******************************/
 
-//	td4_q8_print_dfs(fun);
-//	td4_q8_compute_post_dominance_frontiers (fun);
+}
+/********************************************************************************************/
+/**********************************   TD 5   ************************************/
+/********************************************************************************************/
 
+/*************************************/
+/** TD5 - QUESTION 1 **/
+/*************************************/
+	void td5_1(function * fun, bitmap_head *frontiers)
+	{
+	timevar_push (TV_DOM_FRONTIERS);
+
+	edge p;
+	edge_iterator ei;
+	basic_block b;
+	FOR_EACH_BB_FN (b, fun)
+		{
+		if (EDGE_COUNT (b->succs) >= 2)
+		{
+		basic_block ipdom = get_immediate_dominator (CDI_POST_DOMINATORS, b);
+		FOR_EACH_EDGE (p, ei, b->succs)
+			{
+			basic_block runner = p->dest;
+			if (runner == EXIT_BLOCK_PTR_FOR_FN (fun))
+			continue;
+
+			while (runner != ipdom)
+			{
+			if (!bitmap_set_bit (&frontiers[runner->index], b->index))
+				break;
+			runner = get_immediate_dominator (CDI_POST_DOMINATORS, runner);
+			}
+			}
+		}
+		}
+
+	timevar_pop (TV_DOM_FRONTIERS);
+	}
+
+void td5_1_print_postdominance_frontiers(function *fun, bitmap_head *frontiers)
+{
+	basic_block b;
+	bitmap_iterator bi;
+	unsigned int frontier_index;
+
+	printf("POST-DOMINANCE FRONTIERS:\n");
+	FOR_ALL_BB_FN (b, fun)
+	{
+		bool first = true;
+
+		printf("  PDF(BB %d) = {", b->index);
+		EXECUTE_IF_SET_IN_BITMAP (&frontiers[b->index], 0, frontier_index, bi)
+		{
+			printf("%sBB %u", first ? "" : ", ", frontier_index);
+			first = false;
+		}
+		printf("}\n");
+	}
+}
+/***********************************/
+/** TD5 - FIN QUESTION 1 **/
+/***********************************/
+
+/*************************/
+/* TD5 - QUESTION 2 */
+/*************************/
+
+static void td5_2_dfs(unsigned int bb_index, bitmap_head *successors,
+		      bitmap_head *visited, bitmap_head *active)
+{
+	bitmap_head pending_successors;
+	bitmap_iterator bi;
+	unsigned int succ_index;
+
+	bitmap_set_bit (visited, bb_index);
+	bitmap_set_bit (active, bb_index);
+
+	/* Parcourir une copie de la liste des successeurs */
+	bitmap_initialize (&pending_successors, &bitmap_default_obstack);
+	bitmap_copy (&pending_successors, &successors[bb_index]);
+	EXECUTE_IF_SET_IN_BITMAP (&pending_successors, 0, succ_index, bi)
+	{
+		if (bitmap_bit_p (active, succ_index))
+			bitmap_clear_bit (&successors[bb_index], succ_index);
+		else if (!bitmap_bit_p (visited, succ_index))
+			td5_2_dfs (succ_index, successors, visited, active);
+	}
+
+	bitmap_clear (&pending_successors);
+	bitmap_clear_bit (active, bb_index);
 }
 
+	void td5_2(function * fun)
+	{
+		// un tableau de bitmaps pour chaque bloc de base, dans lequel on stocke les noeuds successeurs de chaque bloc de base
+		basic_block bb;
+		bitmap_head *successors;
+		edge p;
+		edge_iterator ei;
+		successors = XNEWVEC (bitmap_head, last_basic_block_for_fn (fun));
+		// initialize the bitmaps pour le graphe
+		FOR_ALL_BB_FN (bb, fun)
+		{
+			bitmap_initialize (&successors[bb->index], &bitmap_default_obstack);
+			FOR_EACH_EDGE (p, ei, bb->succs)
+			{
+				basic_block succ = p->dest;
+				if (succ == EXIT_BLOCK_PTR_FOR_FN (fun))
+					continue;
+				bitmap_set_bit (&successors[bb->index], succ->index);
+			}
+		}
+		// parcours en profondeur pour enlever les arcs qui forment une boucle
+		bitmap_head visited;
+		bitmap_head active;
+		bitmap_initialize (&visited, &bitmap_default_obstack);
+		bitmap_initialize (&active, &bitmap_default_obstack);
 
-//void td5_bitmap_and_pdf_it(function * fun)
-//{
+		FOR_ALL_BB_FN (bb, fun)
+			if (!bitmap_bit_p (&visited, bb->index))
+				td5_2_dfs (bb->index, successors, &visited, &active);
 
-/***************/
-/* A COMPLETER */
-/***************/
-///bin/bash: :wq : commande introuvable
-//}
+		printf("Successeurs apres suppression des arcs de retour:\n");
+		FOR_ALL_BB_FN (bb, fun)
+		{
+			bitmap_iterator bi;
+			unsigned int succ_index;
+			bool first = true;
 
+			printf("  BB %d -> {", bb->index);
+			EXECUTE_IF_SET_IN_BITMAP (&successors[bb->index], 0,
+						  succ_index, bi)
+			{
+				printf("%sBB %u", first ? "" : ", ", succ_index);
+				first = false;
+			}
+			printf("}\n");
+		}
+
+		FOR_ALL_BB_FN (bb, fun)
+		{
+			bitmap_clear (&successors[bb->index]);
+		}
+		bitmap_clear (&visited);
+		bitmap_clear (&active);
+		free (successors);
+	}
+
+/*************************/
+/* TD5 - FIN QUESTION 2 */
+/*************************/
+
+/*************************/
+/* TD5 - QUESTION 3 */
+/*************************/
+
+// on effectue un parcours en largeur
+// rang (n) = max(rang(x)) pour x appartenant aux prédécesseurs de x et rang(n) = max(rang(x)) + 1 pour x appartenant aux prédécesseurs de x dans le cas où n contient un appel MPI
+
+
+/************************/
+/** TD5 - FIN QUESTION 3 **/
+/************************/
+
+/**********************************************************************************/
+/*****************************************   TD 5 - FIN   ************************************/
+/******************************************************************************************* */
 
 
 /* My new pass inheriting from regular gimple pass */
@@ -832,8 +984,8 @@ class my_pass : public gimple_opt_pass
 			/**********   TD4   ***********/
 			/******************************/
 	
-			//td_isol_print(/*TD*/4);
-			//td4_dom_and_postdom(fun);
+			td_isol_print(/*TD*/4);
+			td4_dom_and_postdom(fun);
 
 			/******************************/
 			/********** FIN TD4 ***********/
@@ -843,8 +995,29 @@ class my_pass : public gimple_opt_pass
 			/**********   TD5   ***********/
 			/******************************/
 	
-			//td_isol_print(/*TD*/5);
-			//td5_bitmap_and_pdf_it(fun);
+			/*********** Question 1*******/
+			td_isol_print(/*TD*/5);
+			// create a bitmap for each basic block to store the dominance frontier
+			// voir dans la fonction df_md_local_compute
+			basic_block bb;
+			bitmap_head *frontiers;
+			frontiers = XNEWVEC (bitmap_head, last_basic_block_for_fn (fun));
+			// initialize the bitmaps
+			FOR_ALL_BB_FN (bb, fun)
+			{
+				bitmap_initialize (&frontiers[bb->index], &bitmap_default_obstack);
+			}
+			td5_1(fun, frontiers);
+			// print the post-dominance frontiers
+			td5_1_print_postdominance_frontiers(fun, frontiers);
+			FOR_ALL_BB_FN (bb, fun)
+				bitmap_clear (&frontiers[bb->index]);
+			free (frontiers);
+			/************* Fin question 1 *************/
+
+			/************** QUestion 2 **************/
+			td5_2(fun);
+			/************* Fin question 2 *************/
 
 			/******************************/
 			/********** FIN TD5 ***********/
