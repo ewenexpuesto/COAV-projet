@@ -1028,7 +1028,7 @@ class my_pass : public gimple_opt_pass
 			/************* Fin question 2 *************/
 
 			/*************** Question 3 ***************/
-			td5_3(fun);
+			// td5_3(fun);
 			/************* Fin question 3 *************/
 
 			/******************************/
