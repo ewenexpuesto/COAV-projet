@@ -1016,7 +1016,7 @@ class my_pass : public gimple_opt_pass
 			free (frontiers);
 			/************* Fin question 1 *************/
 
-			/************** QUestion 2 **************/
+			/************** Question 2 **************/
 			td5_2(fun);
 			/************* Fin question 2 *************/
 
