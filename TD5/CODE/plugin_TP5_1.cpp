@@ -806,29 +806,56 @@ void td5_1_print_postdominance_frontiers(function *fun, bitmap_head *frontiers)
 /* TD5 - QUESTION 2 */
 /*************************/
 
+static void td5_2_print_successors(function *fun, bitmap_head *successors)
+{
+	basic_block bb;
+	bitmap_iterator bi;
+	unsigned int succ_index;
+
+	printf("Successeurs apres suppression des arcs de retour:\n");
+	FOR_ALL_BB_FN (bb, fun)
+	{
+		bool first = true;
+
+		printf("  BB %d -> {", bb->index);
+		EXECUTE_IF_SET_IN_BITMAP (&successors[bb->index], 0, succ_index, bi)
+		{
+			printf("%sBB %u", first ? "" : ", ", succ_index);
+			first = false;
+		}
+		printf("}\n");
+	}
+}
+
+enum td5_2_dfs_state
+{
+	DFS_UNVISITED = 0,
+	DFS_ACTIVE,
+	DFS_DONE
+};
+
 static void td5_2_dfs(unsigned int bb_index, bitmap_head *successors,
-		      bitmap_head *visited, bitmap_head *active)
+		      unsigned char *state)
 {
 	bitmap_head pending_successors;
 	bitmap_iterator bi;
 	unsigned int succ_index;
 
-	bitmap_set_bit (visited, bb_index);
-	bitmap_set_bit (active, bb_index);
+	if (state[bb_index] != DFS_UNVISITED)
+		return;
 
-	/* Parcourir une copie de la liste des successeurs */
+	state[bb_index] = DFS_ACTIVE;
 	bitmap_initialize (&pending_successors, &bitmap_default_obstack);
 	bitmap_copy (&pending_successors, &successors[bb_index]);
 	EXECUTE_IF_SET_IN_BITMAP (&pending_successors, 0, succ_index, bi)
 	{
-		if (bitmap_bit_p (active, succ_index))
+		if (state[succ_index] == DFS_ACTIVE)
 			bitmap_clear_bit (&successors[bb_index], succ_index);
-		else if (!bitmap_bit_p (visited, succ_index))
-			td5_2_dfs (succ_index, successors, visited, active);
+		else if (state[succ_index] == DFS_UNVISITED)
+			td5_2_dfs (succ_index, successors, state);
 	}
-
 	bitmap_clear (&pending_successors);
-	bitmap_clear_bit (active, bb_index);
+	state[bb_index] = DFS_DONE;
 }
 
 	void td5_2(function * fun)
@@ -836,6 +863,7 @@ static void td5_2_dfs(unsigned int bb_index, bitmap_head *successors,
 		// un tableau de bitmaps pour chaque bloc de base, dans lequel on stocke les noeuds successeurs de chaque bloc de base
 		basic_block bb;
 		bitmap_head *successors;
+		unsigned char *state = XCNEWVEC (unsigned char, last_basic_block_for_fn (fun));
 		edge p;
 		edge_iterator ei;
 		successors = XNEWVEC (bitmap_head, last_basic_block_for_fn (fun));
@@ -851,40 +879,20 @@ static void td5_2_dfs(unsigned int bb_index, bitmap_head *successors,
 				bitmap_set_bit (&successors[bb->index], succ->index);
 			}
 		}
+		
 		// parcours en profondeur pour enlever les arcs qui forment une boucle
-		bitmap_head visited;
-		bitmap_head active;
-		bitmap_initialize (&visited, &bitmap_default_obstack);
-		bitmap_initialize (&active, &bitmap_default_obstack);
-
 		FOR_ALL_BB_FN (bb, fun)
-			if (!bitmap_bit_p (&visited, bb->index))
-				td5_2_dfs (bb->index, successors, &visited, &active);
+			if (state[bb->index] == DFS_UNVISITED)
+				td5_2_dfs (bb->index, successors, state);
 
-		printf("Successeurs apres suppression des arcs de retour:\n");
-		FOR_ALL_BB_FN (bb, fun)
-		{
-			bitmap_iterator bi;
-			unsigned int succ_index;
-			bool first = true;
-
-			printf("  BB %d -> {", bb->index);
-			EXECUTE_IF_SET_IN_BITMAP (&successors[bb->index], 0,
-						  succ_index, bi)
-			{
-				printf("%sBB %u", first ? "" : ", ", succ_index);
-				first = false;
-			}
-			printf("}\n");
-		}
+		td5_2_print_successors(fun, successors);
 
 		FOR_ALL_BB_FN (bb, fun)
 		{
 			bitmap_clear (&successors[bb->index]);
 		}
-		bitmap_clear (&visited);
-		bitmap_clear (&active);
 		free (successors);
+		free (state);
 	}
 
 /*************************/
@@ -897,7 +905,6 @@ static void td5_2_dfs(unsigned int bb_index, bitmap_head *successors,
 
 // on effectue un parcours en largeur
 // rang (n) = max(rang(x)) pour x appartenant aux prédécesseurs de x et rang(n) = max(rang(x)) + 1 pour x appartenant aux prédécesseurs de x dans le cas où n contient un appel MPI
-
 
 /************************/
 /** TD5 - FIN QUESTION 3 **/
@@ -1019,6 +1026,10 @@ class my_pass : public gimple_opt_pass
 			/************** Question 2 **************/
 			td5_2(fun);
 			/************* Fin question 2 *************/
+
+			/*************** Question 3 ***************/
+			td5_3(fun);
+			/************* Fin question 3 *************/
 
 			/******************************/
 			/********** FIN TD5 ***********/
