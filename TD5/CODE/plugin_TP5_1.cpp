@@ -723,8 +723,8 @@ void td4_dom_and_postdom(function * fun)
 	/******************************/
 	/**** TD4 - QUESTION 5 & 6 ****/
 	/******************************/
-	calculate_dominance_info (CDI_DOMINATORS);	
-	td4_q5_q6_print_dominators(fun);
+	//calculate_dominance_info (CDI_DOMINATORS);	
+	//td4_q5_q6_print_dominators(fun);
 	/******************************/
 	/** TD4 - FIN QUESTION 5 & 6 **/
 	/******************************/
@@ -733,8 +733,8 @@ void td4_dom_and_postdom(function * fun)
 	/******************************/
 	/****   TD4 - QUESTION 7   ****/
 	/******************************/
-	calculate_dominance_info (CDI_POST_DOMINATORS);	
-	td4_q7_print_postdominators(fun);	
+	//calculate_dominance_info (CDI_POST_DOMINATORS);	
+	//td4_q7_print_postdominators(fun);	
 	/******************************/
 	/**   TD4 - FIN QUESTION 7   **/
 	/******************************/
@@ -985,7 +985,7 @@ class my_pass : public gimple_opt_pass
 			/******************************/
 	
 			td_isol_print(/*TD*/4);
-			td4_dom_and_postdom(fun);
+			//td4_dom_and_postdom(fun);
 
 			/******************************/
 			/********** FIN TD4 ***********/
