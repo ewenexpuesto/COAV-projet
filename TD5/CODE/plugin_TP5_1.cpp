@@ -806,7 +806,7 @@ void td5_1_print_postdominance_frontiers(function *fun, bitmap_head *frontiers)
 /* TD5 - QUESTION 2 */
 /*************************/
 
-static void td5_2_print_bitmap(function *fun, bitmap_head *successors, const char *title)
+void td5_2_print_bitmap(function *fun, bitmap_head *successors, const char *title)
 {
 	basic_block bb;
 	bitmap_iterator bi;
@@ -857,7 +857,7 @@ enum td5_2_visit_state
 	TD5_2_DONE
 };
 
-static void td5_2_dfs(function *fun, basic_block bb, bitmap_head *successors,
+void td5_2_dfs(function *fun, basic_block bb, bitmap_head *successors,
 		      char *state)
 {
 	bitmap_head pending_successors;
@@ -879,7 +879,7 @@ static void td5_2_dfs(function *fun, basic_block bb, bitmap_head *successors,
 	state[bb->index] = TD5_2_DONE;
 }
 
-void td5_2(function *fun)
+void td5_2_print_bitmap(function *fun, bitmap_head *successors, const char *title)
 {
 	unsigned int block_count = last_basic_block_for_fn (fun); // c'est le nombre de blocs de base dans la fonction
 	char *state = XCNEWVEC (char, block_count); // tableau pour suivre l'état de visite des blocs
@@ -913,10 +913,8 @@ void td5_2(function *fun)
 
 	td5_2_print_bitmap (fun, successors, "Successeurs apres suppression des arcs de retour:");
 
-	for (i = 0; i < block_count; ++i)
-		bitmap_clear (&successors[i]);
-	free (successors);
 	free (state);
+	return successors;
 }
 
 /*************************/
@@ -928,43 +926,73 @@ void td5_2(function *fun)
 /*************************/
 
 // on effectue un parcours en largeur
-// rang (n) = max(rang(x)) pour x appartenant aux prédécesseurs de x et rang(n) = max(rang(x)) + 1 pour x appartenant aux prédécesseurs de x dans le cas où n contient un appel MPI
-void td5_3(function *fun)
+// rang (n) = max(rang(x)) pour x appartenant aux prédécesseurs de x et rang(n) = max(rang(x)) + 1 pour x appartenant aux prédécesseurs de x dans le cas où n contient un appel MPI.
+// Le rang d'un bloc est le maximum des rangs de ses prédécesseurs dans CFG′,
+// augmenté de 1 si le bloc contient un appel MPI collectif.
+void td5_3(function *fun, bitmap_head *successors)
 {
-	unsigned int block_count = last_basic_block_for_fn (fun); // c'est le nombre de blocs de base dans la fonction
-	unsigned int *ranks = XNEWVEC (unsigned int, block_count); // tableau pour stocker les rangs de chaque bloc
+	unsigned int block_count = last_basic_block_for_fn (fun);
+	unsigned int *ranks = XCNEWVEC (unsigned int, block_count);
+	unsigned int *indegrees = XCNEWVEC (unsigned int, block_count);
+	basic_block *nodes = XCNEWVEC (basic_block, block_count);
+	basic_block *queue = XCNEWVEC (basic_block, block_count);
+	unsigned int node_count = 0;
+	unsigned int head = 0;
+	unsigned int tail = 0;
+	unsigned int i;
 	basic_block bb;
-	edge p;
-	edge_iterator ei;
+	basic_block entry = ENTRY_BLOCK_PTR_FOR_FN (fun);
+	basic_block exit = EXIT_BLOCK_PTR_FOR_FN (fun);
+	bitmap_iterator bi;
+	unsigned int succ_index;
 
-	// Initialisation des rangs à 0
-	for (unsigned int i = 0; i < block_count; ++i)
-		ranks[i] = 0;
-
-	// Parcours en largeur pour calculer les rangs
+	// Inclure les blocs spéciaux et tous les blocs réels, même ceux qui sont inatteignables depuis ENTRY.
+	nodes[node_count++] = entry;
 	FOR_ALL_BB_FN (bb, fun)
-	{
-		unsigned int max_pred_rank = 0;
+		nodes[node_count++] = bb;
+	nodes[node_count++] = exit;
 
-		FOR_EACH_EDGE (p, ei, bb->preds)
+	// Calculer les degrés entrants dans CFG′ pour obtenir un ordre topologique.
+	for (i = 0; i < node_count; ++i)
+	{
+		EXECUTE_IF_SET_IN_BITMAP (&successors[nodes[i]->index], 0, succ_index, bi)
 		{
-			if (ranks[p->src->index] > max_pred_rank)
-				max_pred_rank = ranks[p->src->index];
+			++indegrees[succ_index];
 		}
-
-		if ((long)bb->aux != LAST_AND_UNUSED_MPI_COLLECTIVE_CODE)
-			ranks[bb->index] = max_pred_rank + 1;
-		else
-			ranks[bb->index] = max_pred_rank;
 	}
 
-	// Affichage des rangs
-	printf("Rangs des blocs de base:\n");
+	for (i = 0; i < node_count; ++i)
+		if (indegrees[nodes[i]->index] == 0)
+			queue[tail++] = nodes[i];
+
+	// Dans cet ordre, tous les prédécesseurs ont déjà transmis leur rang au bloc courant.
+	while (head < tail)
+	{
+		bb = queue[head++];
+		if (bb != entry && bb != exit
+		    && (long) bb->aux != LAST_AND_UNUSED_MPI_COLLECTIVE_CODE)
+			++ranks[bb->index];
+
+		EXECUTE_IF_SET_IN_BITMAP (&successors[bb->index], 0, succ_index, bi)
+		{
+			if (ranks[bb->index] > ranks[succ_index])
+				ranks[succ_index] = ranks[bb->index];
+			if (--indegrees[succ_index] == 0)
+				queue[tail++] = BASIC_BLOCK_FOR_FN (fun, succ_index);
+		}
+	}
+
+	// Afficher les rangs des blocs qui contiennent un appel MPI collectif.
+	printf("Rangs des blocs contenant un appel MPI collectif dans CFG':\n");
 	FOR_ALL_BB_FN (bb, fun)
 	{
-		printf("BB %d: Rang %u\n", bb->index, ranks[bb->index]);
+		if ((long) bb->aux != LAST_AND_UNUSED_MPI_COLLECTIVE_CODE)
+			printf("BB %d: Rang %u\n", bb->index, ranks[bb->index]);
 	}
 
+	free(queue);
+	free(nodes);
+	free(indegrees);
 	free(ranks);
 }
 
@@ -1086,11 +1114,14 @@ class my_pass : public gimple_opt_pass
 			/************* Fin question 1 *************/
 
 			/************** Question 2 **************/
-			td5_2(fun);
+			bitmap_head *cfg_prime = td5_2(fun);
 			/************* Fin question 2 *************/
 
 			/*************** Question 3 ***************/
-			td5_3(fun);
+			td5_3(fun, cfg_prime);
+			for (unsigned int i = 0; i < last_basic_block_for_fn (fun); ++i)
+				bitmap_clear (&cfg_prime[i]);
+			free (cfg_prime);
 			/************* Fin question 3 *************/
 
 			/******************************/
