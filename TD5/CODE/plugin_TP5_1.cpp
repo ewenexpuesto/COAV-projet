@@ -860,27 +860,29 @@ void build_cfgp(bitmap_head *edges_cfgp, function *fun)
 
 void td5_2_print_successors(function *fun, basic_block bb, bitmap_head *edges_cfgp)
 {
-	unsigned int entry_index = ENTRY_BLOCK_PTR_FOR_FN (fun)->index;
-	unsigned int exit_index = EXIT_BLOCK_PTR_FOR_FN (fun)->index;
-	bitmap_iterator bi;
-	unsigned int succ_index;
+	int block_count = last_basic_block_for_fn (fun);
+	int entry_index = ENTRY_BLOCK_PTR_FOR_FN (fun)->index;
+	int exit_index = EXIT_BLOCK_PTR_FOR_FN (fun)->index;
+	int bb_index = bb->index;
 	bool first = true;
 
-	if (bb->index == entry_index)
+	if (bb_index == entry_index)
 		printf ("  ENTRY -> {");
-	else if (bb->index == exit_index)
+	else if (bb_index == exit_index)
 		printf ("  EXIT -> {");
 	else
-		printf ("  BB %u -> {", bb->index);
+		printf ("  BB %d -> {", bb_index);
 
-	EXECUTE_IF_SET_IN_BITMAP (&edges_cfgp[bb->index], 0, succ_index, bi)
+	for (int succ_index = 0; succ_index < block_count; ++succ_index)
 	{
+		if (!bitmap_bit_p (&edges_cfgp[bb_index], succ_index))
+			continue;
 		if (succ_index == entry_index)
 			printf ("%sENTRY", first ? "" : ", ");
 		else if (succ_index == exit_index)
 			printf ("%sEXIT", first ? "" : ", ");
 		else
-			printf ("%sBB %u", first ? "" : ", ", succ_index);
+			printf ("%sBB %d", first ? "" : ", ", succ_index);
 		first = false;
 	}
 	printf ("}\n");
@@ -888,14 +890,14 @@ void td5_2_print_successors(function *fun, basic_block bb, bitmap_head *edges_cf
 
 bitmap_head *td5_2(function *fun)
 {
-	unsigned int block_count = last_basic_block_for_fn (fun);
+	int block_count = last_basic_block_for_fn (fun);
 	bitmap_head *edges_cfg = XNEWVEC (bitmap_head, block_count);
 	bitmap_head *edges_cfgp = XNEWVEC (bitmap_head, block_count);
 	basic_block bb;
 	edge e;
 	edge_iterator ei;
 
-	for (unsigned int i = 0; i < block_count; ++i)
+	for (int i = 0; i < block_count; ++i)
 	{
 		bitmap_initialize (&edges_cfg[i], &bitmap_default_obstack);
 		bitmap_initialize (&edges_cfgp[i], &bitmap_default_obstack);
@@ -921,7 +923,7 @@ bitmap_head *td5_2(function *fun)
 		td5_2_print_successors (fun, bb, edges_cfgp);
 	td5_2_print_successors (fun, EXIT_BLOCK_PTR_FOR_FN (fun), edges_cfgp);
 
-	for (unsigned int i = 0; i < block_count; ++i)
+	for (int i = 0; i < block_count; ++i)
 		bitmap_release (&edges_cfg[i]);
 	free (edges_cfg);
 	return edges_cfgp;
@@ -941,29 +943,27 @@ bitmap_head *td5_2(function *fun)
 
 void td5_3(function *fun, bitmap_head *edges_cfgp)
 {
-	unsigned int block_count = last_basic_block_for_fn (fun);
-	unsigned int entry_index = ENTRY_BLOCK_PTR_FOR_FN (fun)->index;
-	unsigned int exit_index = EXIT_BLOCK_PTR_FOR_FN (fun)->index;
-	unsigned int *ranks = XCNEWVEC (unsigned int, block_count);
-	unsigned int *indegrees = XCNEWVEC (unsigned int, block_count);
-	unsigned int *queue = XNEWVEC (unsigned int, block_count);
-	unsigned int queue_head = 0;
-	unsigned int queue_tail = 0;
+	int block_count = last_basic_block_for_fn (fun);
+	int entry_index = ENTRY_BLOCK_PTR_FOR_FN (fun)->index;
+	int exit_index = EXIT_BLOCK_PTR_FOR_FN (fun)->index;
+	int *ranks = XCNEWVEC (int, block_count);
+	int *indegrees = XCNEWVEC (int, block_count);
+	int *queue = XNEWVEC (int, block_count);
+	int queue_head = 0;
+	int queue_tail = 0;
 	basic_block bb;
-	bitmap_iterator bi;
-	unsigned int succ_index;
-	unsigned int i;
 
 	// Compter les prédécesseurs dans CFG′ pour parcourir ses blocs en ordre topologique.
-	for (i = 0; i < block_count; ++i)
-		EXECUTE_IF_SET_IN_BITMAP (&edges_cfgp[i], 0, succ_index, bi)
-			++indegrees[succ_index];
+	for (int bb_index = 0; bb_index < block_count; ++bb_index)
+		for (int succ_index = 0; succ_index < block_count; ++succ_index)
+			if (bitmap_bit_p (&edges_cfgp[bb_index], succ_index))
+				++indegrees[succ_index];
 
 	queue[queue_tail++] = entry_index;
 	printf ("Rangs des blocs contenant un appel MPI collectif dans CFG':\n");
 	while (queue_head < queue_tail)
 	{
-		unsigned int bb_index = queue[queue_head++];
+		int bb_index = queue[queue_head++];
 
 		if (bb_index != entry_index && bb_index != exit_index)
 		{
@@ -972,12 +972,14 @@ void td5_3(function *fun, bitmap_head *edges_cfgp)
 			if ((long) bb->aux != LAST_AND_UNUSED_MPI_COLLECTIVE_CODE)
 			{
 				++ranks[bb_index];
-				printf ("BB %d: Rang %u\n", bb->index, ranks[bb_index]);
+				printf ("BB %d: Rang %d\n", bb_index, ranks[bb_index]);
 			}
 		}
 
-		EXECUTE_IF_SET_IN_BITMAP (&edges_cfgp[bb_index], 0, succ_index, bi)
+		for (int succ_index = 0; succ_index < block_count; ++succ_index)
 		{
+			if (!bitmap_bit_p (&edges_cfgp[bb_index], succ_index))
+				continue;
 			if (ranks[succ_index] < ranks[bb_index])
 				ranks[succ_index] = ranks[bb_index];
 
@@ -1114,7 +1116,7 @@ class my_pass : public gimple_opt_pass
 
 			/*************** Question 3 ***************/
 			td5_3(fun, edges_cfgp);
-			for (unsigned int i = 0; i < last_basic_block_for_fn (fun); ++i)
+			for (int i = 0; i < last_basic_block_for_fn (fun); ++i)
 				bitmap_release (&edges_cfgp[i]);
 			free (edges_cfgp);
 			/************* Fin question 3 *************/
