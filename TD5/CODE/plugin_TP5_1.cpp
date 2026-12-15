@@ -806,115 +806,106 @@ void td5_1_print_postdominance_frontiers(function *fun, bitmap_head *frontiers)
 /* TD5 - QUESTION 2 */
 /*************************/
 
-void td5_2_print_bitmap(function *fun, bitmap_head *successors, const char *title)
+void build_cfgp(bitmap_head *edges_cfgp, function *fun)
 {
+	auto_vec<basic_block> to_visit;
+	bitmap_head *visited_path;
 	basic_block bb;
-	bitmap_iterator bi;
-	unsigned int succ_index;
+
+	visited_path = XNEWVEC (bitmap_head, last_basic_block_for_fn (fun));
+	FOR_ALL_BB_FN (bb, fun)
+		bitmap_initialize (&visited_path[bb->index], &bitmap_default_obstack);
+	bitmap_initialize (&visited_path[ENTRY_BLOCK_PTR_FOR_FN (fun)->index],
+			   &bitmap_default_obstack);
+	bitmap_initialize (&visited_path[EXIT_BLOCK_PTR_FOR_FN (fun)->index],
+			   &bitmap_default_obstack);
+
+	to_visit.safe_push (ENTRY_BLOCK_PTR_FOR_FN (fun));
+	while (!to_visit.is_empty ()) {
+		edge e;
+		edge_iterator ei;
+		bitmap_head *visited;
+
+		bb = to_visit.pop ();
+		visited = &(visited_path[bb->index]);
+
+		/* The path until now is the union of previous paths */
+		FOR_EACH_EDGE (e, ei, bb->preds) {
+			bitmap_ior_into(visited, &(visited_path[e->src->index]));
+		}
+		bitmap_set_bit(visited, bb->index);
+		/* fprintf(stderr, "Visiting BB%d\n", bb->index); */
+
+		FOR_EACH_EDGE (e, ei, bb->succs) {
+			basic_block dest = e->dest;
+
+			if (bitmap_bit_p(visited, dest->index)) {
+				/* fprintf(stderr, "SKIPPING: BB%d -> BB%d\n", bb->index, dest->index); */
+				continue;
+			}
+
+			bitmap_set_bit(&(edges_cfgp[bb->index]), dest->index);
+			to_visit.safe_push (dest);
+			/* fprintf(stderr, "To visit: BB %d\n", dest->index); */
+		}
+		/* fprintf(stderr, "----------\n"); */
+	}
+
+	FOR_ALL_BB_FN (bb, fun)
+		bitmap_release (&visited_path[bb->index]);
+	bitmap_release (&visited_path[ENTRY_BLOCK_PTR_FOR_FN (fun)->index]);
+	bitmap_release (&visited_path[EXIT_BLOCK_PTR_FOR_FN (fun)->index]);
+	free (visited_path);
+}
+
+void td5_2_print_successors(function *fun, basic_block bb, bitmap_head *edges_cfgp)
+{
 	unsigned int entry_index = ENTRY_BLOCK_PTR_FOR_FN (fun)->index;
 	unsigned int exit_index = EXIT_BLOCK_PTR_FOR_FN (fun)->index;
-
-	printf("%s\n", title);
-	printf("  ENTRY -> {");
-	{
-		bool first = true;
-		EXECUTE_IF_SET_IN_BITMAP (&successors[entry_index], 0, succ_index, bi)
-		{
-			if (succ_index == entry_index)
-				printf("%sENTRY", first ? "" : ", ");
-			else if (succ_index == exit_index)
-				printf("%sEXIT", first ? "" : ", ");
-			else
-				printf("%sBB %u", first ? "" : ", ", succ_index);
-			first = false;
-		}
-		printf("}\n");
-	}
-
-	FOR_ALL_BB_FN (bb, fun)
-	{
-		bool first = true;
-
-		printf("  BB %d -> {", bb->index);
-		EXECUTE_IF_SET_IN_BITMAP (&successors[bb->index], 0, succ_index, bi)
-		{
-			if (succ_index == entry_index)
-				printf("%sENTRY", first ? "" : ", ");
-			else if (succ_index == exit_index)
-				printf("%sEXIT", first ? "" : ", ");
-			else
-				printf("%sBB %u", first ? "" : ", ", succ_index);
-			first = false;
-		}
-		printf("}\n");
-	}
-}
-
-enum td5_2_visit_state
-{
-	TD5_2_UNVISITED,
-	TD5_2_ACTIVE,
-	TD5_2_DONE
-};
-
-void td5_2_dfs(function *fun, basic_block bb, bitmap_head *successors,
-		      char *state)
-{
-	bitmap_head pending_successors;
 	bitmap_iterator bi;
 	unsigned int succ_index;
+	bool first = true;
 
-	state[bb->index] = TD5_2_ACTIVE;
-	bitmap_initialize (&pending_successors, &bitmap_default_obstack);
-	bitmap_copy (&pending_successors, &successors[bb->index]);
-	EXECUTE_IF_SET_IN_BITMAP (&pending_successors, 0, succ_index, bi)
+	if (bb->index == entry_index)
+		printf ("  ENTRY -> {");
+	else if (bb->index == exit_index)
+		printf ("  EXIT -> {");
+	else
+		printf ("  BB %u -> {", bb->index);
+
+	EXECUTE_IF_SET_IN_BITMAP (&edges_cfgp[bb->index], 0, succ_index, bi)
 	{
-		if (state[succ_index] == TD5_2_ACTIVE)
-			bitmap_clear_bit (&successors[bb->index], succ_index);
-		else if (state[succ_index] == TD5_2_UNVISITED)
-			td5_2_dfs (fun, BASIC_BLOCK_FOR_FN (fun, succ_index),
-				   successors, state);
+		if (succ_index == entry_index)
+			printf ("%sENTRY", first ? "" : ", ");
+		else if (succ_index == exit_index)
+			printf ("%sEXIT", first ? "" : ", ");
+		else
+			printf ("%sBB %u", first ? "" : ", ", succ_index);
+		first = false;
 	}
-	bitmap_clear (&pending_successors);
-	state[bb->index] = TD5_2_DONE;
+	printf ("}\n");
 }
 
-void td5_2_print_bitmap(function *fun, bitmap_head *successors, const char *title)
+void td5_2(function *fun)
 {
-	unsigned int block_count = last_basic_block_for_fn (fun); // c'est le nombre de blocs de base dans la fonction
-	char *state = XCNEWVEC (char, block_count); // tableau pour suivre l'état de visite des blocs
-	bitmap_head *successors = XNEWVEC (bitmap_head, block_count); // tableau de bitmaps pour les successeurs de chaque bloc
-	unsigned int i;
+	unsigned int block_count = last_basic_block_for_fn (fun);
+	bitmap_head *edges_cfgp = XNEWVEC (bitmap_head, block_count);
 	basic_block bb;
-	edge p;
-	edge_iterator ei;
-	basic_block entry = ENTRY_BLOCK_PTR_FOR_FN (fun);
 
-	// Chaque bitmap représente les arcs sortants d'un bloc vers ses destinations.
-	for (i = 0; i < block_count; ++i)
-		bitmap_initialize (&successors[i], &bitmap_default_obstack); // ce sont les bitmaps qui vont contenir les successeurs de chaque bloc
+	for (unsigned int i = 0; i < block_count; ++i)
+		bitmap_initialize (&edges_cfgp[i], &bitmap_default_obstack);
 
-	FOR_EACH_EDGE (p, ei, entry->succs)
-		bitmap_set_bit (&successors[entry->index], p->dest->index);
+	build_cfgp (edges_cfgp, fun);
 
+	printf ("Successeurs dans CFG' après suppression des arcs de retour :\n");
+	td5_2_print_successors (fun, ENTRY_BLOCK_PTR_FOR_FN (fun), edges_cfgp);
 	FOR_ALL_BB_FN (bb, fun)
-	{
-		FOR_EACH_EDGE (p, ei, bb->succs)
-			bitmap_set_bit (&successors[bb->index], p->dest->index); // on remplit les bitmaps avec les successeurs de chaque bloc
-	}
+		td5_2_print_successors (fun, bb, edges_cfgp);
+	td5_2_print_successors (fun, EXIT_BLOCK_PTR_FOR_FN (fun), edges_cfgp);
 
-	td5_2_print_bitmap (fun, successors, "Successeurs avant suppression des arcs de retour:");
-
-	// Un arc vers un bloc terminé est conservé car il peut s'agir d'un arc de convergence
-	td5_2_dfs (fun, entry, successors, state);
-	FOR_ALL_BB_FN (bb, fun)
-		if (state[bb->index] == TD5_2_UNVISITED)
-			td5_2_dfs (fun, bb, successors, state);
-
-	td5_2_print_bitmap (fun, successors, "Successeurs apres suppression des arcs de retour:");
-
-	free (state);
-	return successors;
+	for (unsigned int i = 0; i < block_count; ++i)
+		bitmap_release (&edges_cfgp[i]);
+	free (edges_cfgp);
 }
 
 /*************************/
@@ -926,75 +917,9 @@ void td5_2_print_bitmap(function *fun, bitmap_head *successors, const char *titl
 /*************************/
 
 // on effectue un parcours en largeur
-// rang (n) = max(rang(x)) pour x appartenant aux prédécesseurs de x et rang(n) = max(rang(x)) + 1 pour x appartenant aux prédécesseurs de x dans le cas où n contient un appel MPI.
-// Le rang d'un bloc est le maximum des rangs de ses prédécesseurs dans CFG′,
-// augmenté de 1 si le bloc contient un appel MPI collectif.
-void td5_3(function *fun, bitmap_head *successors)
-{
-	unsigned int block_count = last_basic_block_for_fn (fun);
-	unsigned int *ranks = XCNEWVEC (unsigned int, block_count);
-	unsigned int *indegrees = XCNEWVEC (unsigned int, block_count);
-	basic_block *nodes = XCNEWVEC (basic_block, block_count);
-	basic_block *queue = XCNEWVEC (basic_block, block_count);
-	unsigned int node_count = 0;
-	unsigned int head = 0;
-	unsigned int tail = 0;
-	unsigned int i;
-	basic_block bb;
-	basic_block entry = ENTRY_BLOCK_PTR_FOR_FN (fun);
-	basic_block exit = EXIT_BLOCK_PTR_FOR_FN (fun);
-	bitmap_iterator bi;
-	unsigned int succ_index;
+// rang (n) = max(rang(x)) pour x appartenant aux prédécesseurs de x et rang(n) = max(rang(x)) + 1 pour x appartenant aux prédécesseurs de x dans le cas où n contient un appel MPI
+// En raisonnant sur CFG′, implémenter le calcul du rang pour tous les noeuds comportant un appel MPI concerné.
 
-	// Inclure les blocs spéciaux et tous les blocs réels, même ceux qui sont inatteignables depuis ENTRY.
-	nodes[node_count++] = entry;
-	FOR_ALL_BB_FN (bb, fun)
-		nodes[node_count++] = bb;
-	nodes[node_count++] = exit;
-
-	// Calculer les degrés entrants dans CFG′ pour obtenir un ordre topologique.
-	for (i = 0; i < node_count; ++i)
-	{
-		EXECUTE_IF_SET_IN_BITMAP (&successors[nodes[i]->index], 0, succ_index, bi)
-		{
-			++indegrees[succ_index];
-		}
-	}
-
-	for (i = 0; i < node_count; ++i)
-		if (indegrees[nodes[i]->index] == 0)
-			queue[tail++] = nodes[i];
-
-	// Dans cet ordre, tous les prédécesseurs ont déjà transmis leur rang au bloc courant.
-	while (head < tail)
-	{
-		bb = queue[head++];
-		if (bb != entry && bb != exit
-		    && (long) bb->aux != LAST_AND_UNUSED_MPI_COLLECTIVE_CODE)
-			++ranks[bb->index];
-
-		EXECUTE_IF_SET_IN_BITMAP (&successors[bb->index], 0, succ_index, bi)
-		{
-			if (ranks[bb->index] > ranks[succ_index])
-				ranks[succ_index] = ranks[bb->index];
-			if (--indegrees[succ_index] == 0)
-				queue[tail++] = BASIC_BLOCK_FOR_FN (fun, succ_index);
-		}
-	}
-
-	// Afficher les rangs des blocs qui contiennent un appel MPI collectif.
-	printf("Rangs des blocs contenant un appel MPI collectif dans CFG':\n");
-	FOR_ALL_BB_FN (bb, fun)
-	{
-		if ((long) bb->aux != LAST_AND_UNUSED_MPI_COLLECTIVE_CODE)
-			printf("BB %d: Rang %u\n", bb->index, ranks[bb->index]);
-	}
-
-	free(queue);
-	free(nodes);
-	free(indegrees);
-	free(ranks);
-}
 
 /************************/
 /** TD5 - FIN QUESTION 3 **/
@@ -1114,14 +1039,11 @@ class my_pass : public gimple_opt_pass
 			/************* Fin question 1 *************/
 
 			/************** Question 2 **************/
-			bitmap_head *cfg_prime = td5_2(fun);
+			td5_2(fun);
 			/************* Fin question 2 *************/
 
 			/*************** Question 3 ***************/
-			td5_3(fun, cfg_prime);
-			for (unsigned int i = 0; i < last_basic_block_for_fn (fun); ++i)
-				bitmap_clear (&cfg_prime[i]);
-			free (cfg_prime);
+			td5_3(fun);
 			/************* Fin question 3 *************/
 
 			/******************************/
