@@ -850,14 +850,40 @@ static void td5_2_print_bitmap(function *fun, bitmap_head *successors, const cha
 	}
 }
 
+enum td5_2_visit_state
+{
+	TD5_2_UNVISITED,
+	TD5_2_ACTIVE,
+	TD5_2_DONE
+};
+
+static void td5_2_dfs(function *fun, basic_block bb, bitmap_head *successors,
+		      char *state)
+{
+	bitmap_head pending_successors;
+	bitmap_iterator bi;
+	unsigned int succ_index;
+
+	state[bb->index] = TD5_2_ACTIVE;
+	bitmap_initialize (&pending_successors, &bitmap_default_obstack);
+	bitmap_copy (&pending_successors, &successors[bb->index]);
+	EXECUTE_IF_SET_IN_BITMAP (&pending_successors, 0, succ_index, bi)
+	{
+		if (state[succ_index] == TD5_2_ACTIVE)
+			bitmap_clear_bit (&successors[bb->index], succ_index);
+		else if (state[succ_index] == TD5_2_UNVISITED)
+			td5_2_dfs (fun, BASIC_BLOCK_FOR_FN (fun, succ_index),
+				   successors, state);
+	}
+	bitmap_clear (&pending_successors);
+	state[bb->index] = TD5_2_DONE;
+}
+
 void td5_2(function *fun)
 {
 	unsigned int block_count = last_basic_block_for_fn (fun); // c'est le nombre de blocs de base dans la fonction
-	basic_block *queue = XCNEWVEC (basic_block, block_count); // file pour BFS
-	char *visited = XCNEWVEC (char, block_count); // tableau pour suivre les blocs visités
+	char *state = XCNEWVEC (char, block_count); // tableau pour suivre l'état de visite des blocs
 	bitmap_head *successors = XNEWVEC (bitmap_head, block_count); // tableau de bitmaps pour les successeurs de chaque bloc
-	unsigned int head = 0; // index du prochain bloc à traiter dans la file
-	unsigned int tail = 0; // index du prochain bloc à ajouter dans la file
 	unsigned int i;
 	basic_block bb;
 	edge p;
@@ -877,45 +903,20 @@ void td5_2(function *fun)
 			bitmap_set_bit (&successors[bb->index], p->dest->index); // on remplit les bitmaps avec les successeurs de chaque bloc
 	}
 
-	td5_2_print_bitmap (fun, successors, "Successeurs avant suppression des arcs vers des blocs deja marques:");
+	td5_2_print_bitmap (fun, successors, "Successeurs avant suppression des arcs de retour:");
 
-	// Le BFS part de l'entrée et conserve uniquement le premier arc vers chaque destination.
-	visited[entry->index] = 1;
-	queue[tail++] = entry;
-	while (head < tail)
-	{
-		bitmap_head pending_successors; // bitmap_head pour stocker les successeurs du bloc courant
-		bitmap_iterator bi; // itérateur pour parcourir les bits du bitmap
-		unsigned int succ_index;
+	// Un arc vers un bloc terminé est conservé : il peut s'agir d'un arc de convergence.
+	td5_2_dfs (fun, entry, successors, state);
+	FOR_ALL_BB_FN (bb, fun)
+		if (state[bb->index] == TD5_2_UNVISITED)
+			td5_2_dfs (fun, bb, successors, state);
 
-		bb = queue[head++];
-		bitmap_initialize (&pending_successors, &bitmap_default_obstack);
-		bitmap_copy (&pending_successors, &successors[bb->index]);
-		EXECUTE_IF_SET_IN_BITMAP (&pending_successors, 0, succ_index, bi)
-		{
-			if (visited[succ_index])
-				bitmap_clear_bit (&successors[bb->index], succ_index);
-			else
-			{
-				visited[succ_index] = 1;
-				queue[tail++] = BASIC_BLOCK_FOR_FN (fun, succ_index);
-			}
-		}
-		bitmap_clear (&pending_successors);
-	}
-
-	// Les blocs non atteints depuis l'entrée ne contribuent pas au graphe parcouru.
-	for (i = 0; i < block_count; ++i)
-		if (!visited[i])
-			bitmap_clear (&successors[i]);
-
-	td5_2_print_bitmap (fun, successors, "Successeurs apres suppression des arcs vers des blocs deja marques:");
+	td5_2_print_bitmap (fun, successors, "Successeurs apres suppression des arcs de retour:");
 
 	for (i = 0; i < block_count; ++i)
 		bitmap_clear (&successors[i]);
 	free (successors);
-	free (visited);
-	free (queue);
+	free (state);
 }
 
 /*************************/
