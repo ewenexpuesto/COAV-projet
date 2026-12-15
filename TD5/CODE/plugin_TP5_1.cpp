@@ -980,14 +980,14 @@ int *td5_3(function *fun, bitmap_head *edges_cfgp)
 			}
 		}
 
-		for (int succ_index = 0; succ_index < block_count; ++succ_index) 
+		for (int succ_index = 0; succ_index < block_count; ++succ_index) // On parcourt les successeurs du bloc courant dans CFG' pour mettre à jour leur rang et les ajouter à la file d'attente si leur nombre de prédécesseurs devient nul
 		{
-			if (!bitmap_bit_p (&edges_cfgp[bb_index], succ_index))
+			if (!bitmap_bit_p (&edges_cfgp[bb_index], succ_index)) // Si le successeur n'est pas dans CFG', on arrête là
 				continue;
-			if (ranks[succ_index] < ranks[bb_index])
+			if (ranks[succ_index] < ranks[bb_index]) // Si le rang du successeur est inférieur au rang du bloc courant, on met à jour son rang
 				ranks[succ_index] = ranks[bb_index];
 
-			if (--indegrees[succ_index] == 0)
+			if (--indegrees[succ_index] == 0) // Si le nombre de prédécesseurs du successeur devient nul, on l'ajoute à la file d'attente
 				queue[queue_tail++] = succ_index;
 		}
 	}
@@ -1009,79 +1009,55 @@ int *td5_3(function *fun, bitmap_head *edges_cfgp)
 // À l’aide des bitmaps (comme pour les exercices précédents), construire un ensemble de nœuds regroupant tous ceux qui contiennent un appel à la bibliothèque MPI de même nature (c’est-à-dire une même collective de même rang). Calculer la post-dominance d’un ensemble E grâce à la formule suivante :
 // E ≫p X ⇐⇒ ∀S ∈ succs(X), ∃Y ∈ E, tel que Y ≫p S
 // Utiliser le fait que la post-dominance (relation ≫p) entre deux nœuds a déjà été calculée dans une question précédente
+// Le BFS inverse depuis EXIT repère les blocs pouvant atteindre la sortie.
+// Pour chaque groupe E, la relation pré-calculée construit directement le bitmap des blocs post-dominés par E.
 
-bool td5_4_group_postdominates(function *fun, bitmap_head *edges_cfgp, bitmap_head *mpi_group, basic_block candidate, int block_count)
+
+
+
+bool td5_4_group_postdominates(bitmap_head *postdominated, basic_block candidate)
 {
-	int entry_index = ENTRY_BLOCK_PTR_FOR_FN (fun)->index;
-	int exit_index = EXIT_BLOCK_PTR_FOR_FN (fun)->index;
-	basic_block member;
+	edge e;
+	edge_iterator ei;
 
-	// Chaque successeur doit être post-dominé par au moins un membre du groupe.
-	for (int successor = 0; successor < block_count; ++successor)
-	{
-		basic_block successor_bb;
-		bool covered_by_group = false;
-
-		if (!bitmap_bit_p (&edges_cfgp[candidate->index], successor))
-			continue;
-
-		if (successor == entry_index)
-			successor_bb = ENTRY_BLOCK_PTR_FOR_FN (fun);
-		else if (successor == exit_index)
-			successor_bb = EXIT_BLOCK_PTR_FOR_FN (fun);
-		else
-			successor_bb = BASIC_BLOCK_FOR_FN (fun, successor);
-
-		FOR_ALL_BB_FN (member, fun)
-		{
-			if (!bitmap_bit_p (mpi_group, member->index))
-				continue;
-
-			if (dominated_by_p (CDI_POST_DOMINATORS, successor_bb, member))
-			{
-				covered_by_group = true;
-				break;
-			}
-		}
-
-		if (!covered_by_group)
+	// La formule est vraie si chaque successeur du candidat appartient au bitmap.
+	FOR_EACH_EDGE (e, ei, candidate->succs)
+		if (!bitmap_bit_p (postdominated, e->dest->index))
 			return false;
-	}
 
 	return true;
 }
 
-void td5_4(function *fun, bitmap_head *edges_cfgp, int *ranks)
+void td5_4(function *fun, int *ranks)
 {
 	int block_count = last_basic_block_for_fn (fun);
-	int entry_index = ENTRY_BLOCK_PTR_FOR_FN (fun)->index;
-	int exit_index = EXIT_BLOCK_PTR_FOR_FN (fun)->index;
-	int *queue = XNEWVEC (int, block_count);
+	basic_block *queue = XNEWVEC (basic_block, block_count);
 	int queue_head = 0;
 	int queue_tail = 0;
+	edge e;
+	edge_iterator ei;
 	bitmap_head visited;
 	bitmap_head processed_groups;
 	basic_block representative;
-	basic_block candidate;
 	basic_block member;
+	basic_block bb;
 
+	// visited contient les blocs pouvant atteindre EXIT; processed_groups évite de retraiter E.
 	bitmap_initialize (&visited, &bitmap_default_obstack);
 	bitmap_initialize (&processed_groups, &bitmap_default_obstack);
-	bitmap_set_bit (&visited, entry_index);
-	queue[queue_tail++] = entry_index;
 
-	// Parcourir CFG′ en largeur et mémoriser les blocs atteignables.
+	// Partir de EXIT et remonter les prédécesseurs pour marquer les blocs atteignables.
+	bitmap_set_bit (&visited, EXIT_BLOCK_PTR_FOR_FN (fun)->index);
+	queue[queue_tail++] = EXIT_BLOCK_PTR_FOR_FN (fun);
 	while (queue_head < queue_tail)
 	{
-		int bb_index = queue[queue_head++];
-
-		for (int succ_index = 0; succ_index < block_count; ++succ_index)
+		bb = queue[queue_head++];
+		FOR_EACH_EDGE (e, ei, bb->preds)
 		{
-			if (bitmap_bit_p (&edges_cfgp[bb_index], succ_index)
-			    && !bitmap_bit_p (&visited, succ_index))
+			if (!bitmap_bit_p (&visited, e->src->index))
 			{
-				bitmap_set_bit (&visited, succ_index);
-				queue[queue_tail++] = succ_index;
+				bitmap_set_bit (&visited, e->src->index);
+				queue[queue_tail++] = e->src;
 			}
 		}
 	}
@@ -1091,6 +1067,7 @@ void td5_4(function *fun, bitmap_head *edges_cfgp, int *ranks)
 	{
 		long collective_code = (long) representative->aux;
 		bitmap_head mpi_group;
+		bitmap_head postdominated;
 
 		if (!bitmap_bit_p (&visited, representative->index)
 		    || bitmap_bit_p (&processed_groups, representative->index)
@@ -1100,6 +1077,8 @@ void td5_4(function *fun, bitmap_head *edges_cfgp, int *ranks)
 
 		// Construire E avec les appels de même collective et de même rang.
 		bitmap_initialize (&mpi_group, &bitmap_default_obstack);
+		bitmap_initialize (&postdominated, &bitmap_default_obstack);
+
 		FOR_ALL_BB_FN (member, fun)
 		{
 			if (bitmap_bit_p (&visited, member->index)
@@ -1108,6 +1087,23 @@ void td5_4(function *fun, bitmap_head *edges_cfgp, int *ranks)
 			{
 				bitmap_set_bit (&mpi_group, member->index);
 				bitmap_set_bit (&processed_groups, member->index);
+			}
+		}
+
+		// Ajouter S à postdominated si un membre de E post-domine S.
+		FOR_ALL_BB_FN (bb, fun)
+		{
+			if (!bitmap_bit_p (&visited, bb->index))
+				continue;
+
+			FOR_ALL_BB_FN (member, fun)
+			{
+				if (bitmap_bit_p (&mpi_group, member->index)
+				    && dominated_by_p (CDI_POST_DOMINATORS, bb, member))
+				{
+					bitmap_set_bit (&postdominated, bb->index);
+					break;
+				}
 			}
 		}
 
@@ -1125,18 +1121,18 @@ void td5_4(function *fun, bitmap_head *edges_cfgp, int *ranks)
 		}
 		printf ("}\n");
 
-		// Tester la formule pour chaque bloc candidat du CFG′.
-		FOR_ALL_BB_FN (candidate, fun)
-			if (bitmap_bit_p (&visited, candidate->index)
-			    && td5_4_group_postdominates (fun, edges_cfgp, &mpi_group,
-						  candidate, block_count))
-				printf ("    L'ensemble post-domine BB %d\n", candidate->index);
+		// Appliquer E ≫p X à chaque bloc X pouvant atteindre la sortie.
+		FOR_ALL_BB_FN (bb, fun)
+			if (bitmap_bit_p (&visited, bb->index)
+			    && td5_4_group_postdominates (&postdominated, bb))
+				printf ("    L'ensemble post-domine BB %d\n", bb->index);
 
+		bitmap_release (&postdominated);
 		bitmap_release (&mpi_group);
 	}
 
-	bitmap_release (&visited);
 	bitmap_release (&processed_groups);
+	bitmap_release (&visited);
 	free (queue);
 }
 
@@ -1267,7 +1263,7 @@ class my_pass : public gimple_opt_pass
 			/************* Fin question 3 *************/
 
 			/*************** Question 4 ***************/
-			td5_4(fun, edges_cfgp, ranks);
+			td5_4(fun, ranks);
 			free (ranks);
 			for (int i = 0; i < last_basic_block_for_fn (fun); ++i)
 				bitmap_release (&edges_cfgp[i]);
