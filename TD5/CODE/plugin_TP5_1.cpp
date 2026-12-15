@@ -810,9 +810,9 @@ static void td5_2_print_bitmap(function *fun, bitmap_head *successors, const cha
 {
 	basic_block bb;
 	bitmap_iterator bi;
-	int succ_index;
-	int entry_index = ENTRY_BLOCK_PTR_FOR_FN (fun)->index;
-	int exit_index = EXIT_BLOCK_PTR_FOR_FN (fun)->index;
+	unsigned int succ_index;
+	unsigned int entry_index = ENTRY_BLOCK_PTR_FOR_FN (fun)->index;
+	unsigned int exit_index = EXIT_BLOCK_PTR_FOR_FN (fun)->index;
 
 	printf("%s\n", title);
 	printf("  ENTRY -> {");
@@ -852,13 +852,13 @@ static void td5_2_print_bitmap(function *fun, bitmap_head *successors, const cha
 
 void td5_2(function *fun)
 {
-	int block_count = last_basic_block_for_fn (fun);
+	unsigned int block_count = last_basic_block_for_fn (fun);
 	basic_block *queue = XCNEWVEC (basic_block, block_count);
 	char *visited = XCNEWVEC (char, block_count);
 	bitmap_head *successors = XNEWVEC (bitmap_head, block_count);
-	int head = 0;
-	int tail = 0;
-	int i;
+	unsigned int head = 0;
+	unsigned int tail = 0;
+	unsigned int i;
 	basic_block bb;
 	edge p;
 	edge_iterator ei;
