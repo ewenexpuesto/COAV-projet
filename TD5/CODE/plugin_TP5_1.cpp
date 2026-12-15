@@ -806,8 +806,7 @@ void td5_1_print_postdominance_frontiers(function *fun, bitmap_head *frontiers)
 /* TD5 - QUESTION 2 */
 /*************************/
 
-static void td5_2_print_successors(function *fun, bitmap_head *successors,
-				   const char *title)
+static void td5_2_print_bitmap(function *fun, bitmap_head *successors, const char *title)
 {
 	basic_block bb;
 	bitmap_iterator bi;
@@ -828,69 +827,57 @@ static void td5_2_print_successors(function *fun, bitmap_head *successors,
 	}
 }
 
-enum td5_2_dfs_state
-{
-	DFS_UNVISITED = 0,
-	DFS_ACTIVE,
-	DFS_DONE
-};
-
-static void td5_2_dfs(unsigned int bb_index, bitmap_head *successors,
-		      unsigned char *state)
-{
-	bitmap_head pending_successors;
-	bitmap_iterator bi;
-	unsigned int succ_index;
-
-	if (state[bb_index] != DFS_UNVISITED)
-		return;
-
-	state[bb_index] = DFS_ACTIVE;
-	bitmap_initialize (&pending_successors, &bitmap_default_obstack);
-	bitmap_copy (&pending_successors, &successors[bb_index]);
-	EXECUTE_IF_SET_IN_BITMAP (&pending_successors, 0, succ_index, bi)
-	{
-		if (state[succ_index] == DFS_ACTIVE)
-			bitmap_clear_bit (&successors[bb_index], succ_index);
-		else if (state[succ_index] == DFS_UNVISITED)
-			td5_2_dfs (succ_index, successors, state);
-	}
-	bitmap_clear (&pending_successors);
-	state[bb_index] = DFS_DONE;
-}
-
 	void td5_2(function * fun)
 	{
 		// un tableau de bitmaps pour chaque bloc de base, dans lequel on stocke les noeuds successeurs de chaque bloc de base
 		basic_block bb;
-		bitmap_head *successors;
-		unsigned char *state = XCNEWVEC (unsigned char, last_basic_block_for_fn (fun));
+		bitmap_head * successors;
+		unsigned char * state = XCNEWVEC (unsigned char, last_basic_block_for_fn (fun));
 		edge p;
 		edge_iterator ei;
 		successors = XNEWVEC (bitmap_head, last_basic_block_for_fn (fun));
-		// initialize the bitmaps pour le graphe
+
+		// initialize the bitmaps pour chaque noeud du graphe
 		FOR_ALL_BB_FN (bb, fun)
 		{
 			bitmap_initialize (&successors[bb->index], &bitmap_default_obstack);
 			FOR_EACH_EDGE (p, ei, bb->succs)
 			{
 				basic_block succ = p->dest;
-				if (succ == EXIT_BLOCK_PTR_FOR_FN (fun))
+				if (succ == EXIT_BLOCK_PTR_FOR_FN (fun)) // si le successeur est la sortie
 					continue;
 				bitmap_set_bit (&successors[bb->index], succ->index);
 			}
 		}
 
-		td5_2_print_successors(fun, successors,
-				       "Successeurs avant suppression des arcs de retour:");
+		td5_2_print_bitmap(fun, successors, "Successeurs avant suppression des arcs de retour:");
 		
 		// parcours en profondeur pour enlever les arcs qui forment une boucle
 		FOR_ALL_BB_FN (bb, fun)
 			if (state[bb->index] == DFS_UNVISITED)
-				td5_2_dfs (bb->index, successors, state);
+				{
+					bitmap_head pending_successors;
+					bitmap_iterator bi;
+					unsigned int succ_index;
 
-		td5_2_print_successors(fun, successors,
-				       "Successeurs apres suppression des arcs de retour:");
+					if (state[bb_index] != DFS_UNVISITED)
+						return;
+
+					state[bb_index] = DFS_ACTIVE;
+					bitmap_initialize (&pending_successors, &bitmap_default_obstack);
+					bitmap_copy (&pending_successors, &successors[bb_index]);
+					EXECUTE_IF_SET_IN_BITMAP (&pending_successors, 0, succ_index, bi)
+					{
+						if (state[succ_index] == DFS_ACTIVE)
+							bitmap_clear_bit (&successors[bb_index], succ_index);
+						else if (state[succ_index] == DFS_UNVISITED)
+							td5_2_dfs (succ_index, successors, state);
+					}
+					bitmap_clear (&pending_successors);
+					state[bb_index] = DFS_DONE;
+				}
+
+		td5_2_print_bitmap(fun, successors, "Successeurs apres suppression des arcs de retour:");
 
 		FOR_ALL_BB_FN (bb, fun)
 		{
