@@ -905,13 +905,13 @@ bitmap_head *td5_2(function *fun)
 
 	FOR_EACH_EDGE (e, ei, ENTRY_BLOCK_PTR_FOR_FN (fun)->succs)
 		bitmap_set_bit (&edges_cfg[ENTRY_BLOCK_PTR_FOR_FN (fun)->index], e->dest->index);
-	FOR_ALL_BB_FN (bb, fun)
+	FOR_EACH_BB_FN (bb, fun)
 		FOR_EACH_EDGE (e, ei, bb->succs)
 			bitmap_set_bit (&edges_cfg[bb->index], e->dest->index);
 
 	printf ("Successeurs dans le CFG initial :\n");
 	td5_2_print_successors (fun, ENTRY_BLOCK_PTR_FOR_FN (fun), edges_cfg);
-	FOR_ALL_BB_FN (bb, fun)
+	FOR_EACH_BB_FN (bb, fun)
 		td5_2_print_successors (fun, bb, edges_cfg);
 	td5_2_print_successors (fun, EXIT_BLOCK_PTR_FOR_FN (fun), edges_cfg);
 
@@ -919,7 +919,7 @@ bitmap_head *td5_2(function *fun)
 
 	printf ("Successeurs dans CFG' après suppression des arcs de retour :\n");
 	td5_2_print_successors (fun, ENTRY_BLOCK_PTR_FOR_FN (fun), edges_cfgp);
-	FOR_ALL_BB_FN (bb, fun)
+	FOR_EACH_BB_FN (bb, fun)
 		td5_2_print_successors (fun, bb, edges_cfgp);
 	td5_2_print_successors (fun, EXIT_BLOCK_PTR_FOR_FN (fun), edges_cfgp);
 
