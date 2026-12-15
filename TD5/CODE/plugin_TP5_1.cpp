@@ -939,21 +939,23 @@ bitmap_head *td5_2(function *fun)
 
 // on effectue un parcours en largeur
 // rang (n) = max(rang(x)) pour x appartenant aux prédécesseurs de x et rang(n) = max(rang(x)) + 1 pour x appartenant aux prédécesseurs de x dans le cas où n contient un appel MPI
-// En raisonnant sur CFG′, implémenter le calcul du rang pour tous les noeuds comportant un appel MPI concerné.
-
-void td5_3(function *fun, bitmap_head *edges_cfgp)
+// En raisonnant sur CFG', implémenter le calcul du rang pour tous les noeuds comportant un appel MPI concerné.
+// Le rang d’un bloc est défini comme le rang maximum de ses prédécesseurs plus 1 si le bloc contient un appel MPI, sinon c’est le rang maximum de ses prédécesseurs.
+// Le rang du bloc d’entrée est 0 et le rang du bloc de sortie est le rang maximum de ses prédécesseurs. Le rang d’un bloc ne peut pas être inférieur au rang de ses prédécesseurs.
+// Le graphe CFG' est acyclique, donc le parcours en largeur est possible. On peut utiliser un tableau pour stocker le rang de chaque bloc et un autre tableau pour stocker le nombre de prédécesseurs dans CFG' pour chaque bloc. On peut également utiliser une file d’attente pour parcourir les blocs dans l’ordre topologique.
+int *td5_3(function *fun, bitmap_head *edges_cfgp)
 {
-	int block_count = last_basic_block_for_fn (fun);
-	int entry_index = ENTRY_BLOCK_PTR_FOR_FN (fun)->index;
-	int exit_index = EXIT_BLOCK_PTR_FOR_FN (fun)->index;
+	int block_count = last_basic_block_for_fn (fun); // Nombre de blocs dans la fonction
+	int entry_index = ENTRY_BLOCK_PTR_FOR_FN (fun)->index; // Index du bloc d'entrée
+	int exit_index = EXIT_BLOCK_PTR_FOR_FN (fun)->index; // Index du bloc de sortie
 	int *ranks = XCNEWVEC (int, block_count);
-	int *indegrees = XCNEWVEC (int, block_count);
-	int *queue = XNEWVEC (int, block_count);
+	int *indegrees = XCNEWVEC (int, block_count); // Tableau pour stocker le nombre de prédécesseurs dans CFG' pour chaque bloc
+	int *queue = XNEWVEC (int, block_count); // Pour le parcours en largeur
 	int queue_head = 0;
 	int queue_tail = 0;
 	basic_block bb;
 
-	// Compter les prédécesseurs dans CFG′ pour parcourir ses blocs en ordre topologique.
+	// Compter les prédécesseurs dans CFG' pour parcourir ses blocs
 	for (int bb_index = 0; bb_index < block_count; ++bb_index)
 		for (int succ_index = 0; succ_index < block_count; ++succ_index)
 			if (bitmap_bit_p (&edges_cfgp[bb_index], succ_index))
@@ -990,12 +992,156 @@ void td5_3(function *fun, bitmap_head *edges_cfgp)
 
 	free (queue);
 	free (indegrees);
-	free (ranks);
+	return ranks;
 }
 
 /************************/
 /** TD5 - FIN QUESTION 3 **/
 /************************/
+
+/**********************/
+/** TD5 - QUESTION 4 **/
+/**********************/
+
+// Pour calculer la post-dominance, on fait un parcours en largeur BFS. On construit la bitmap des blocs que l'on a parcourus
+// À l’aide des bitmaps (comme pour les exercices précédents), construire un ensemble de nœuds regroupant tous ceux qui contiennent un appel à la bibliothèque MPI de même nature (c’est-à-dire une même collective de même rang). Calculer la post-dominance d’un ensemble E grâce à la formule suivante :
+// E ≫p X ⇐⇒ ∀S ∈ succs(X), ∃Y ∈ E, tel que Y ≫p S
+// Utiliser le fait que la post-dominance (relation ≫p) entre deux nœuds a déjà été calculée dans une question précédente
+
+bool td5_4_group_postdominates(function *fun, bitmap_head *edges_cfgp, bitmap_head *mpi_group, basic_block candidate, int block_count)
+{
+	int entry_index = ENTRY_BLOCK_PTR_FOR_FN (fun)->index;
+	int exit_index = EXIT_BLOCK_PTR_FOR_FN (fun)->index;
+	basic_block member;
+
+	// Chaque successeur doit être post-dominé par au moins un membre du groupe.
+	for (int successor = 0; successor < block_count; ++successor)
+	{
+		basic_block successor_bb;
+		bool covered_by_group = false;
+
+		if (!bitmap_bit_p (&edges_cfgp[candidate->index], successor))
+			continue;
+
+		if (successor == entry_index)
+			successor_bb = ENTRY_BLOCK_PTR_FOR_FN (fun);
+		else if (successor == exit_index)
+			successor_bb = EXIT_BLOCK_PTR_FOR_FN (fun);
+		else
+			successor_bb = BASIC_BLOCK_FOR_FN (fun, successor);
+
+		FOR_ALL_BB_FN (member, fun)
+		{
+			if (!bitmap_bit_p (mpi_group, member->index))
+				continue;
+
+			if (dominated_by_p (CDI_POST_DOMINATORS, successor_bb, member))
+			{
+				covered_by_group = true;
+				break;
+			}
+		}
+
+		if (!covered_by_group)
+			return false;
+	}
+
+	return true;
+}
+
+void td5_4(function *fun, bitmap_head *edges_cfgp, int *ranks)
+{
+	int block_count = last_basic_block_for_fn (fun);
+	int entry_index = ENTRY_BLOCK_PTR_FOR_FN (fun)->index;
+	int exit_index = EXIT_BLOCK_PTR_FOR_FN (fun)->index;
+	int *queue = XNEWVEC (int, block_count);
+	int queue_head = 0;
+	int queue_tail = 0;
+	bitmap_head visited;
+	bitmap_head processed_groups;
+	basic_block representative;
+	basic_block candidate;
+	basic_block member;
+
+	bitmap_initialize (&visited, &bitmap_default_obstack);
+	bitmap_initialize (&processed_groups, &bitmap_default_obstack);
+	bitmap_set_bit (&visited, entry_index);
+	queue[queue_tail++] = entry_index;
+
+	// Parcourir CFG′ en largeur et mémoriser les blocs atteignables.
+	while (queue_head < queue_tail)
+	{
+		int bb_index = queue[queue_head++];
+
+		for (int succ_index = 0; succ_index < block_count; ++succ_index)
+		{
+			if (bitmap_bit_p (&edges_cfgp[bb_index], succ_index)
+			    && !bitmap_bit_p (&visited, succ_index))
+			{
+				bitmap_set_bit (&visited, succ_index);
+				queue[queue_tail++] = succ_index;
+			}
+		}
+	}
+
+	printf ("Post-dominance des ensembles de collectives MPI par rang :\n");
+	FOR_ALL_BB_FN (representative, fun)
+	{
+		long collective_code = (long) representative->aux;
+		bitmap_head mpi_group;
+
+		if (!bitmap_bit_p (&visited, representative->index)
+		    || bitmap_bit_p (&processed_groups, representative->index)
+		    || collective_code < 0
+		    || collective_code >= LAST_AND_UNUSED_MPI_COLLECTIVE_CODE)
+			continue;
+
+		// Construire E avec les appels de même collective et de même rang.
+		bitmap_initialize (&mpi_group, &bitmap_default_obstack);
+		FOR_ALL_BB_FN (member, fun)
+		{
+			if (bitmap_bit_p (&visited, member->index)
+			    && (long) member->aux == collective_code
+			    && ranks[member->index] == ranks[representative->index])
+			{
+				bitmap_set_bit (&mpi_group, member->index);
+				bitmap_set_bit (&processed_groups, member->index);
+			}
+		}
+
+		printf ("  Groupe %s, rang %d : {",
+			mpi_collective_name[collective_code], ranks[representative->index]);
+		{
+			bool first = true;
+			FOR_ALL_BB_FN (member, fun)
+			{
+				if (!bitmap_bit_p (&mpi_group, member->index))
+					continue;
+				printf ("%sBB %d", first ? "" : ", ", member->index);
+				first = false;
+			}
+		}
+		printf ("}\n");
+
+		// Tester la formule pour chaque bloc candidat du CFG′.
+		FOR_ALL_BB_FN (candidate, fun)
+			if (bitmap_bit_p (&visited, candidate->index)
+			    && td5_4_group_postdominates (fun, edges_cfgp, &mpi_group,
+						  candidate, block_count))
+				printf ("    L'ensemble post-domine BB %d\n", candidate->index);
+
+		bitmap_release (&mpi_group);
+	}
+
+	bitmap_release (&visited);
+	bitmap_release (&processed_groups);
+	free (queue);
+}
+
+
+/**************************/
+/** TD5 - FIN QUESTION 4 **/
+/**************************/
 
 /**********************************************************************************/
 /*****************************************   TD 5 - FIN   ************************************/
@@ -1115,11 +1261,16 @@ class my_pass : public gimple_opt_pass
 			/************* Fin question 2 *************/
 
 			/*************** Question 3 ***************/
-			td5_3(fun, edges_cfgp);
+			int *ranks = td5_3(fun, edges_cfgp);
+			/************* Fin question 3 *************/
+
+			/*************** Question 4 ***************/
+			td5_4(fun, edges_cfgp, ranks);
+			free (ranks);
 			for (int i = 0; i < last_basic_block_for_fn (fun); ++i)
 				bitmap_release (&edges_cfgp[i]);
 			free (edges_cfgp);
-			/************* Fin question 3 *************/
+			/************* Fin question 4 *************/
 
 			/******************************/
 			/********** FIN TD5 ***********/
