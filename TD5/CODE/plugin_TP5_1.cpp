@@ -889,11 +889,29 @@ void td5_2_print_successors(function *fun, basic_block bb, bitmap_head *edges_cf
 void td5_2(function *fun)
 {
 	unsigned int block_count = last_basic_block_for_fn (fun);
+	bitmap_head *edges_cfg = XNEWVEC (bitmap_head, block_count);
 	bitmap_head *edges_cfgp = XNEWVEC (bitmap_head, block_count);
 	basic_block bb;
+	edge e;
+	edge_iterator ei;
 
 	for (unsigned int i = 0; i < block_count; ++i)
+	{
+		bitmap_initialize (&edges_cfg[i], &bitmap_default_obstack);
 		bitmap_initialize (&edges_cfgp[i], &bitmap_default_obstack);
+	}
+
+	FOR_EACH_EDGE (e, ei, ENTRY_BLOCK_PTR_FOR_FN (fun)->succs)
+		bitmap_set_bit (&edges_cfg[ENTRY_BLOCK_PTR_FOR_FN (fun)->index], e->dest->index);
+	FOR_ALL_BB_FN (bb, fun)
+		FOR_EACH_EDGE (e, ei, bb->succs)
+			bitmap_set_bit (&edges_cfg[bb->index], e->dest->index);
+
+	printf ("Successeurs dans le CFG initial :\n");
+	td5_2_print_successors (fun, ENTRY_BLOCK_PTR_FOR_FN (fun), edges_cfg);
+	FOR_ALL_BB_FN (bb, fun)
+		td5_2_print_successors (fun, bb, edges_cfg);
+	td5_2_print_successors (fun, EXIT_BLOCK_PTR_FOR_FN (fun), edges_cfg);
 
 	build_cfgp (edges_cfgp, fun);
 
@@ -904,7 +922,11 @@ void td5_2(function *fun)
 	td5_2_print_successors (fun, EXIT_BLOCK_PTR_FOR_FN (fun), edges_cfgp);
 
 	for (unsigned int i = 0; i < block_count; ++i)
+	{
+		bitmap_release (&edges_cfg[i]);
 		bitmap_release (&edges_cfgp[i]);
+	}
+	free (edges_cfg);
 	free (edges_cfgp);
 }
 
