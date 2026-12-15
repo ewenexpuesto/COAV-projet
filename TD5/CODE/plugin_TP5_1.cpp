@@ -1015,15 +1015,19 @@ int *td5_3(function *fun, bitmap_head *edges_cfgp)
 
 
 
-bool td5_4_group_postdominates(bitmap_head *postdominated, basic_block candidate)
+bool td5_4_group_postdominates(bitmap_head *postdominated, basic_block candidate)  // Vérifie si le candidat est post-dominé par l'ensemble E représenté par le bitmap postdominated
 {
 	edge e;
 	edge_iterator ei;
 
 	// La formule est vraie si chaque successeur du candidat appartient au bitmap.
 	FOR_EACH_EDGE (e, ei, candidate->succs)
+	{
 		if (!bitmap_bit_p (postdominated, e->dest->index))
+		{
 			return false;
+		}
+	}
 
 	return true;
 }
@@ -1065,10 +1069,11 @@ void td5_4(function *fun, int *ranks)
 	printf ("Post-dominance des ensembles de collectives MPI par rang :\n");
 	FOR_ALL_BB_FN (representative, fun)
 	{
-		long collective_code = (long) representative->aux;
+		long collective_code = (long) representative->aux; // obligé de caster en long car bb->aux est un pointeur vers void, donc on le cast en long pour le comparer à LAST_AND_UNUSED_MPI_COLLECTIVE_CODE qui est un entier
 		bitmap_head mpi_group;
 		bitmap_head postdominated;
 
+		// Vérifie si le représentant est atteignable depuis la sortie et n'a pas déjà été traité.
 		if (!bitmap_bit_p (&visited, representative->index)
 		    || bitmap_bit_p (&processed_groups, representative->index)
 		    || collective_code < 0
@@ -1121,9 +1126,10 @@ void td5_4(function *fun, int *ranks)
 		}
 		printf ("}\n");
 
-		// Appliquer E ≫p X à chaque bloc X pouvant atteindre la sortie.
+		// EXIT est exclu : il n'a aucun successeur, donc la formule serait vraie par vacuité sinon
 		FOR_ALL_BB_FN (bb, fun)
-			if (bitmap_bit_p (&visited, bb->index)
+			if (bb != EXIT_BLOCK_PTR_FOR_FN (fun)
+			    && bitmap_bit_p (&visited, bb->index)
 			    && td5_4_group_postdominates (&postdominated, bb))
 				printf ("    L'ensemble post-domine BB %d\n", bb->index);
 
