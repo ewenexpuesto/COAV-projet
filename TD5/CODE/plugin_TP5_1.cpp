@@ -905,7 +905,7 @@ void td5_2(function *fun)
 
 	td5_2_print_bitmap (fun, successors, "Successeurs avant suppression des arcs de retour:");
 
-	// Un arc vers un bloc terminé est conservé : il peut s'agir d'un arc de convergence.
+	// Un arc vers un bloc terminé est conservé car il peut s'agir d'un arc de convergence
 	td5_2_dfs (fun, entry, successors, state);
 	FOR_ALL_BB_FN (bb, fun)
 		if (state[bb->index] == TD5_2_UNVISITED)
@@ -929,6 +929,44 @@ void td5_2(function *fun)
 
 // on effectue un parcours en largeur
 // rang (n) = max(rang(x)) pour x appartenant aux prédécesseurs de x et rang(n) = max(rang(x)) + 1 pour x appartenant aux prédécesseurs de x dans le cas où n contient un appel MPI
+void td5_3(function *fun)
+{
+	unsigned int block_count = last_basic_block_for_fn (fun); // c'est le nombre de blocs de base dans la fonction
+	unsigned int *ranks = XNEWVEC (unsigned int, block_count); // tableau pour stocker les rangs de chaque bloc
+	basic_block bb;
+	edge p;
+	edge_iterator ei;
+
+	// Initialisation des rangs à 0
+	for (unsigned int i = 0; i < block_count; ++i)
+		ranks[i] = 0;
+
+	// Parcours en largeur pour calculer les rangs
+	FOR_ALL_BB_FN (bb, fun)
+	{
+		unsigned int max_pred_rank = 0;
+
+		FOR_EACH_EDGE (p, ei, bb->preds)
+		{
+			if (ranks[p->src->index] > max_pred_rank)
+				max_pred_rank = ranks[p->src->index];
+		}
+
+		if ((long)bb->aux != LAST_AND_UNUSED_MPI_COLLECTIVE_CODE)
+			ranks[bb->index] = max_pred_rank + 1;
+		else
+			ranks[bb->index] = max_pred_rank;
+	}
+
+	// Affichage des rangs
+	printf("Rangs des blocs de base:\n");
+	FOR_ALL_BB_FN (bb, fun)
+	{
+		printf("BB %d: Rang %u\n", bb->index, ranks[bb->index]);
+	}
+
+	free(ranks);
+}
 
 /************************/
 /** TD5 - FIN QUESTION 3 **/
@@ -1052,7 +1090,7 @@ class my_pass : public gimple_opt_pass
 			/************* Fin question 2 *************/
 
 			/*************** Question 3 ***************/
-			// td5_3(fun);
+			td5_3(fun);
 			/************* Fin question 3 *************/
 
 			/******************************/
