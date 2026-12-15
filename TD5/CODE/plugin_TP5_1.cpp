@@ -959,7 +959,9 @@ int *td5_3(function *fun, bitmap_head *edges_cfgp)
 	for (int bb_index = 0; bb_index < block_count; ++bb_index)
 		for (int succ_index = 0; succ_index < block_count; ++succ_index)
 			if (bitmap_bit_p (&edges_cfgp[bb_index], succ_index))
+			{
 				++indegrees[succ_index];
+			}
 
 	queue[queue_tail++] = entry_index;
 	printf ("Rangs des blocs contenant un appel MPI collectif dans CFG':\n");
@@ -967,18 +969,18 @@ int *td5_3(function *fun, bitmap_head *edges_cfgp)
 	{
 		int bb_index = queue[queue_head++];
 
-		if (bb_index != entry_index && bb_index != exit_index)
+		if (bb_index != entry_index && bb_index != exit_index) // On ne calcule pas le rang pour le bloc d'entrée et de sortie
 		{
 			bb = BASIC_BLOCK_FOR_FN (fun, bb_index);
 
-			if ((long) bb->aux != LAST_AND_UNUSED_MPI_COLLECTIVE_CODE)
-			{
+			if ((long) bb->aux != LAST_AND_UNUSED_MPI_COLLECTIVE_CODE) // Si le bloc contient un appel MPI, on incrémente son rang de 1 par rapport au rang maximum de ses prédécesseurs
+			{ // long car bb->aux est un pointeur vers void, donc on le cast en long pour le comparer à LAST_AND_UNUSED_MPI_COLLECTIVE_CODE qui est un entier
 				++ranks[bb_index];
 				printf ("BB %d: Rang %d\n", bb_index, ranks[bb_index]);
 			}
 		}
 
-		for (int succ_index = 0; succ_index < block_count; ++succ_index)
+		for (int succ_index = 0; succ_index < block_count; ++succ_index) 
 		{
 			if (!bitmap_bit_p (&edges_cfgp[bb_index], succ_index))
 				continue;
