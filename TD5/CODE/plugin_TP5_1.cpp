@@ -856,25 +856,26 @@ static void td5_2_print_bitmap(function *fun, bitmap_head *successors, const cha
 		FOR_ALL_BB_FN (bb, fun)
 			if (state[bb->index] == DFS_UNVISITED)
 				{
-					bitmap_head pending_successors;
+					bitmap_head pending_successors; // bitmap temporaire pour stocker les successeurs du bloc de base en cours de traitement
 					bitmap_iterator bi;
-					unsigned int succ_index;
+					int succ_index;
 
-					if (state[bb_index] != DFS_UNVISITED)
+					// si le bloc de base a déjà été visité, on ne fait rien
+					if (state[bb->index] != DFS_UNVISITED)
 						return;
 
-					state[bb_index] = DFS_ACTIVE;
+					state[bb->index] = DFS_ACTIVE;
 					bitmap_initialize (&pending_successors, &bitmap_default_obstack);
-					bitmap_copy (&pending_successors, &successors[bb_index]);
-					EXECUTE_IF_SET_IN_BITMAP (&pending_successors, 0, succ_index, bi)
+					bitmap_copy (&pending_successors, &successors[bb->index]); // on copie les successeurs du bloc de base dans pending_successors pour les traiter
+					EXECUTE_IF_SET_IN_BITMAP (&pending_successors, 0, succ_index, bi) // on parcourt les successeurs du bloc de base
 					{
-						if (state[succ_index] == DFS_ACTIVE)
-							bitmap_clear_bit (&successors[bb_index], succ_index);
-						else if (state[succ_index] == DFS_UNVISITED)
+						if (state[succ_index] == DFS_ACTIVE) // si le successeur est déjà actif, on supprime l'arc de retour
+							bitmap_clear_bit (&successors[bb->index], succ_index);
+						else if (state[succ_index] == DFS_UNVISITED) // si le successeur n'a pas encore été visité, on le visite
 							td5_2_dfs (succ_index, successors, state);
 					}
 					bitmap_clear (&pending_successors);
-					state[bb_index] = DFS_DONE;
+					state[bb->index] = DFS_DONE;
 				}
 
 		td5_2_print_bitmap(fun, successors, "Successeurs apres suppression des arcs de retour:");
